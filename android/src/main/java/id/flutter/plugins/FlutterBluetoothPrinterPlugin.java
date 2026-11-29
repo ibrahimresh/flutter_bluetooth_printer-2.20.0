@@ -46,6 +46,10 @@ public class FlutterBluetoothPrinterPlugin implements FlutterPlugin, ActivityAwa
             String action = intent.getAction();
             if (BluetoothDevice.ACTION_FOUND.equals(action)) {
                 BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (device == null) {
+                    return;
+                }
+
                 final Map<String, Object> map = deviceToMap(device);
 
                 for (EventChannel.EventSink sink : sinkList.values()) {
@@ -69,7 +73,7 @@ public class FlutterBluetoothPrinterPlugin implements FlutterPlugin, ActivityAwa
                     for (EventChannel.EventSink sink : sinkList.values()) {
                         sink.success(data);
                     }
-                } else if (value == BluetoothAdapter.STATE_ON) {
+                } else if (value == BluetoothAdapter.STATE_ON && !sinkList.isEmpty()) {
                     startDiscovery(false);
                 }
             }
@@ -156,16 +160,19 @@ public class FlutterBluetoothPrinterPlugin implements FlutterPlugin, ActivityAwa
     }
 
     private void startDiscovery(boolean requestPermission) {
-        if (!ensurePermission(requestPermission)) {
+        if (bluetoothAdapter == null || !ensurePermission(requestPermission)) {
             return;
         }
 
         // immediately return bonded devices
+        // getBondedDevices() returns null while the adapter is still turning on
         Set<BluetoothDevice> bonded = bluetoothAdapter.getBondedDevices();
-        for (BluetoothDevice device : bonded) {
-            final Map<String, Object> map = deviceToMap(device);
-            for (EventChannel.EventSink sink : sinkList.values()) {
-                sink.success(map);
+        if (bonded != null) {
+            for (BluetoothDevice device : bonded) {
+                final Map<String, Object> map = deviceToMap(device);
+                for (EventChannel.EventSink sink : sinkList.values()) {
+                    sink.success(map);
+                }
             }
         }
 
@@ -178,7 +185,7 @@ public class FlutterBluetoothPrinterPlugin implements FlutterPlugin, ActivityAwa
     }
 
     private void stopDiscovery() {
-        if (bluetoothAdapter.isDiscovering()) {
+        if (bluetoothAdapter != null && bluetoothAdapter.isDiscovering()) {
             bluetoothAdapter.cancelDiscovery();
         }
     }
